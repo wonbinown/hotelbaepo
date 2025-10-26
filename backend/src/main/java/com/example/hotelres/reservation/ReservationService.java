@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -21,6 +23,8 @@ public class ReservationService {
 
     /** 홀드 TTL(분) */
     private static final int HOLD_TTL_MINUTES = 15;
+    /** 서비스 기준 시간대 (한국) */
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final BookingDayRepository bookingDayRepository;
     private final BookingHoldRepository bookingHoldRepository;
@@ -68,17 +72,22 @@ public class ReservationService {
         int discount = 0;
         String couponCode = req.getCouponCode();
         boolean couponApplied = false;
+
+        // ✅ nowKst 사용
+        ZonedDateTime nowKst = ZonedDateTime.now(KST);
+
         if (couponCode != null && !couponCode.isBlank()) {
-            var now   = LocalDateTime.now();
-            var today = now.toLocalDate();
+            var today = nowKst.toLocalDate();          // LocalDate in KST
+            var nowLocal = nowKst.toLocalDateTime();   // LocalDateTime in KST
             var opt   = couponIssuanceRepository
-                    .findAvailableByUserAndCode(req.getUserId(), couponCode, today, now);
+                    .findAvailableByUserAndCode(req.getUserId(), couponCode, today, nowLocal);
             if (opt.isPresent()) {
                 int amount = java.util.Optional.ofNullable(opt.get().getCoupon().getAmount()).orElse(0);
                 discount = Math.min(amount, subtotal);
                 couponApplied = (discount > 0);
             }
         }
+
         int total = Math.max(0, subtotal - discount);
 
         // 5) 홀드 저장
@@ -95,11 +104,21 @@ public class ReservationService {
         hold.setDiscount(discount);
         hold.setTotalAmount(total);
         hold.setCurrency("KRW");
-        hold.setExpiresAt(LocalDateTime.now().plusMinutes(HOLD_TTL_MINUTES));
+
+        // ✅ 만료시간을 KST 기준으로 계산해서 LocalDateTime으로 저장
+        ZonedDateTime expiresKst = nowKst.plusMinutes(HOLD_TTL_MINUTES);
+        hold.setExpiresAt(expiresKst.toLocalDateTime());
+
         hold.setHoldCode(generateUniqueHoldCode());
 
         BookingHold saved = bookingHoldRepository.save(hold);
-        return new HoldRes(saved.getHoldCode(), saved.getExpiresAt(), saved.getTotalAmount());
+
+        // 응답도 KST 기준 LocalDateTime이 간다
+        return new HoldRes(
+                saved.getHoldCode(),
+                saved.getExpiresAt(),
+                saved.getTotalAmount()
+        );
     }
 
     /** 홀드 리프라이스 (쿠폰 변경 시 총액 갱신) */
@@ -116,11 +135,14 @@ public class ReservationService {
         int subtotal = Objects.requireNonNullElse(hold.getRoomSubtotal(), 0);
         int discount = 0;
 
+        // ✅ nowKst 사용 (다시 계산할 때도 같은 기준)
+        ZonedDateTime nowKst = ZonedDateTime.now(KST);
+
         if (couponCode != null && !couponCode.isBlank()) {
-            var now   = LocalDateTime.now();
-            var today = now.toLocalDate();
+            var today = nowKst.toLocalDate();
+            var nowLocal = nowKst.toLocalDateTime();
             var opt   = couponIssuanceRepository
-                    .findAvailableByUserAndCode(hold.getUserId(), couponCode, today, now);
+                    .findAvailableByUserAndCode(hold.getUserId(), couponCode, today, nowLocal);
             if (opt.isEmpty()) {
                 throw new ApiException("유효하지 않거나 사용 불가한 쿠폰");
             }
@@ -134,10 +156,18 @@ public class ReservationService {
         int total = Math.max(0, subtotal - discount);
         hold.setDiscount(discount);
         hold.setTotalAmount(total);
-        hold.setExpiresAt(LocalDateTime.now().plusMinutes(HOLD_TTL_MINUTES));
+
+        // ✅ 만료시간 갱신도 KST로
+        ZonedDateTime expiresKst = nowKst.plusMinutes(HOLD_TTL_MINUTES);
+        hold.setExpiresAt(expiresKst.toLocalDateTime());
 
         bookingHoldRepository.saveAndFlush(hold);
-        return new HoldRes(hold.getHoldCode(), hold.getExpiresAt(), hold.getTotalAmount());
+
+        return new HoldRes(
+                hold.getHoldCode(),
+                hold.getExpiresAt(),
+                hold.getTotalAmount()
+        );
     }
 
     @Transactional
@@ -156,8 +186,11 @@ public class ReservationService {
     /** 만료된 홀드 일괄 해제 */
     @Transactional
     public int releaseExpiredHolds() {
-        LocalDateTime now = LocalDateTime.now();
-        List<BookingHold> expired = bookingHoldRepository.findAllByExpiresAtBefore(now);
+        // ✅ 만료 기준도 KST 시각 기준으로 판단
+        ZonedDateTime nowKst = ZonedDateTime.now(KST);
+        LocalDateTime cutoff = nowKst.toLocalDateTime();
+
+        List<BookingHold> expired = bookingHoldRepository.findAllByExpiresAtBefore(cutoff);
         int released = 0;
 
         for (BookingHold hold : expired) {

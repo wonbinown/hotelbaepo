@@ -65,21 +65,55 @@ function toast(message, ms = 3000) {
 const showExpireModal = ref(false)
 
 /* ---------------------- Expiry countdown ---------------------- */
+/* ---------------------- Expiry countdown ---------------------- */
 const remainSec = ref(0)
 const expired   = computed(() => remainSec.value <= 0)
+
 let timerId = null
 const warned60 = ref(false)
-function tick () {
-  const expMs = Date.parse(holdExpiresAt.value)
-  remainSec.value = Number.isNaN(expMs) ? 0 : Math.max(0, Math.floor((expMs - nowMs()) / 1000))
-  if (remainSec.value === 0 && timerId) { clearInterval(timerId); timerId = null; showExpireModal.value = true }
-  if (remainSec.value === 60 && !warned60.value) { warned60.value = true; toast('곧 만료돼요. 1분 남았습니다.') }
+
+// 1) helper: expiresAt을 KST(+09:00)로 간주해서 파싱
+function parseExpiryAssumeKST(str) {
+  if (!str) return NaN
+  // 서버에서 "2025-10-26T08:23:01" 처럼 타임존 없이 내려오니까
+  // 한국서비스라고 가정하고 +09:00 붙여서 파싱해준다.
+  return Date.parse(str + '+09:00')
 }
-function startTimer(){ tick(); timerId = setInterval(tick, 1000) }
+
+// 2) tick 로직 수정
+function tick () {
+  const expMs = parseExpiryAssumeKST(holdExpiresAt.value)
+
+  // 남은 초 계산
+  remainSec.value = Number.isNaN(expMs)
+    ? 0
+    : Math.max(0, Math.floor((expMs - nowMs()) / 1000))
+
+  // 만료 처리
+  if (remainSec.value === 0 && timerId) {
+    clearInterval(timerId)
+    timerId = null
+    showExpireModal.value = true
+  }
+
+  // 1분 남았을 때 한번만 경고
+  if (remainSec.value === 60 && !warned60.value) {
+    warned60.value = true
+    toast('곧 만료돼요. 1분 남았습니다.')
+  }
+}
+
+function startTimer(){
+  tick()
+  timerId = setInterval(tick, 1000)
+}
+
+// 화면에 보여줄 "남은 시간 mm:ss"
 const remainText = computed(() => {
   const s = Math.max(0, remainSec.value)
   return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`
 })
+
 
 /* ---------------------- Leave page: cancel hold ---------------------- */
 /* ---------------------- Leave page: cancel hold ---------------------- */

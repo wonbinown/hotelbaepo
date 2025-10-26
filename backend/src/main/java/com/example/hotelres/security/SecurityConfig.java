@@ -47,7 +47,7 @@ public class SecurityConfig {
     private final OAuth2UserServiceImpl oAuth2UserService;
     private final OAuth2SuccessHandler oAuth2SuccessHandler;
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}")
+    @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173,http://43.203.253.153}")
     private String allowedOriginsProp;
 
     @Bean
@@ -242,7 +242,8 @@ public class SecurityConfig {
         List<String> fallback = List.of(
                 "http://localhost:5173",
                 "http://127.0.0.1:5173",
-                "http://172.16.15.53:5173"
+                "http://172.16.15.53:5173",
+                "http://52.78.150.218"
         );
         List<String> origins = fromProp.isEmpty() ? fallback : fromProp;
 

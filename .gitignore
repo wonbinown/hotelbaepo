@@ -1,13 +1,28 @@
-# Spring Boot 설정파일 제외
-/backend/src/main/resources/application.properties
-
-
-# 민감 설정 파일 제외
+# === 민감 설정 / 비밀키 ===
 .env
+backend/.env
 backend/src/main/resources/application.properties
 backend/src/test/resources/application.properties
-node_modules/
-dist/
-.env
+
+# === 빌드 산출물 / 배포 산출물 ===
 backend/target/
-backend/.env
+frontend/dist/
+dist/
+
+# === 의존성 폴더 (용량 큼, 재생성 가능) ===
+frontend/node_modules/
+backend/node_modules/
+node_modules/
+
+# === 로컬 실행 로그 / 업로드된 파일 ===
+app.out
+nohup.out
+uploads/
+
+# === 개인 IDE/툴 설정 ===
+.idea/
+.vscode/
+.settings/
+.project
+frontend/.env.development
+frontend/.env.production

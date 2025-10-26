@@ -19,7 +19,7 @@ const heroImages = [
 ]
 
 // reCAPTCHA 관련
-const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITEKEY || '본인_SITE_KEY'
+const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '본인_SITE_KEY'
 const recaptchaToken = ref(null)
 const recaptchaWidgetId = ref(null)
 const recaptchaLoaded = ref(false)
